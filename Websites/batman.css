@@ -1,0 +1,44 @@
+
+
+/*.text-centre{
+    text-align: center;
+    background-color: black;
+    margin: auto;
+    max-width: 20vw;
+    padding: 20px;
+}*/
+
+.text-centre{
+    text-align: center;
+}
+
+.bg-red{
+    background-color: black;
+}
+
+.ms-auto{
+    margin:auto;
+    
+}
+ .flex{
+    display:flex;
+}
+
+.flex2{
+    flex-direction: column;
+}
+/*.goblin{
+    max-width: 20vw;
+}*/
+
+.talia{
+    padding: 20px;
+}
+
+.atonement{
+    align-items: center;
+}
+
+.robin{
+    margin: 9px 1px;
+}
