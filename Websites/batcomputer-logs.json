@@ -1,0 +1,16 @@
+[
+  {
+    "id": 1798562237773.5244,
+    "query": "batman",
+    "engine": "GOOGLE ALL",
+    "url": "https://www.google.com/search?q=batman",
+    "time": "10:07:17 PM"
+  },
+  {
+    "id": 1798562186904.6863,
+    "query": "batman !w",
+    "engine": "GOOGLE ALL",
+    "url": "https://www.google.com/search?q=batman+%21w",
+    "time": "10:06:26 PM"
+  }
+]

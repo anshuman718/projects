@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Single-File Tab &amp; Search Demo</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      padding: 24px;
+      background: #0f172a;
+      color: #e2e8f0;
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 780px;
+      margin: 0 auto;
+      display: grid;
+      gap: 18px;
+    }
+
+    .card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 18px;
+    }
+
+    h1, h2 {
+      margin: 0 0 10px;
+      font-size: 1.15rem;
+    }
+
+    p.note {
+      margin: 0 0 14px;
+      color: #94a3b8;
+      font-size: 0.92rem;
+    }
+
+    .row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    input[type="text"] {
+      flex: 1;
+      min-width: 220px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #f8fafc;
+      font-size: 0.95rem;
+    }
+
+    button {
+      padding: 10px 14px;
+      border-radius: 8px;
+      border: none;
+      background: #38bdf8;
+      color: #082f49;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    button.secondary {
+      background: #334155;
+      color: #e2e8f0;
+    }
+
+    button:hover {
+      opacity: 0.92;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .stat {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 12px;
+    }
+
+    .stat .label {
+      font-size: 0.8rem;
+      color: #94a3b8;
+    }
+
+    .stat .value {
+      font-size: 1.1rem;
+      font-weight: 700;
+      margin-top: 4px;
+      word-break: break-word;
+    }
+
+    ul {
+      margin: 10px 0 0;
+      padding-left: 18px;
+    }
+
+    li {
+      margin-bottom: 6px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      background: #0f172a;
+      border: 1px solid #475569;
+      color: #7dd3fc;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <h1>Current Page Search &amp; Opened-Tab Tracker</h1>
+      <p class="note">
+        Browser security prevents a webpage from reading other browser tabs or counting all open tabs in your window.
+        This page tracks queries entered here and tabs opened by this script.
+      </p>
+
+      <form id="searchForm" class="row">
+        <input
+          id="searchInput"
+          type="text"
+          placeholder="Type a search term for this page..."
+          autocomplete="off"
+        />
+        <button type="submit">Record Search</button>
+        <button type="button" id="openChildBtn" class="secondary">Open Linked Tab</button>
+      </form>
+
+      <div class="stats">
+        <div class="stat">
+          <div class="label">Current Page Query</div>
+          <div class="value" id="currentQuery">(none yet)</div>
+        </div>
+        <div class="stat">
+          <div class="label">This Tab Visibility</div>
+          <div class="value" id="visibilityState">-</div>
+        </div>
+        <div class="stat">
+          <div class="label">Tabs Opened By Script</div>
+          <div class="value" id="openedCount">0</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Tracked Child Tabs (Opened by This Page)</h2>
+      <p class="note">
+        Note: Even for a tab opened with <code>window.open()</code>, if it navigates to an external site
+        (like Wikipedia or a search engine), cross-origin rules block reading its URL or title.
+      </p>
+      <ul id="childTabList">
+        <li>No child tabs opened yet.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>Search History (This Page Only)</h2>
+      <ul id="historyList">
+        <li>No searches recorded yet.</li>
+      </ul>
+    </div>
+  </div>
+
+  <script>
+    const searchForm = document.getElementById("searchForm");
+    const searchInput = document.getElementById("searchInput");
+    const openChildBtn = document.getElementById("openChildBtn");
+    const currentQueryEl = document.getElementById("currentQuery");
+    const visibilityStateEl = document.getElementById("visibilityState");
+    const openedCountEl = document.getElementById("openedCount");
+    const childTabListEl = document.getElementById("childTabList");
+    const historyListEl = document.getElementById("historyList");
+
+    const history = [];
+    const childTabs = [];
+
+    function updateVisibility() {
+      visibilityStateEl.textContent =
+        document.visibilityState === "visible" ? "Active / Visible" : "Background / Hidden";
+    }
+
+    function renderHistory() {
+      if (history.length === 0) {
+        historyListEl.innerHTML = "<li>No searches recorded yet.</li>";
+        return;
+      }
+      historyListEl.innerHTML = history
+        .slice()
+        .reverse()
+        .map((item) => `<li><strong>${escapeHtml(item.query)}</strong> <span class="badge">${item.time}</span></li>`)
+        .join("");
+    }
+
+    function renderChildTabs() {
+      const openTabs = childTabs.filter((entry) => entry.win && !entry.win.closed);
+      openedCountEl.textContent = String(openTabs.length);
+
+      if (childTabs.length === 0) {
+        childTabListEl.innerHTML = "<li>No child tabs opened yet.</li>";
+        return;
+      }
+
+      childTabListEl.innerHTML = childTabs
+        .map((entry, idx) => {
+          const isClosed = !entry.win || entry.win.closed;
+          let readableInfo = "Status: Closed";
+
+          if (!isClosed) {
+            try {
+              // Only succeeds for same-origin pages (such as about:blank or same file/origin)
+              const href = entry.win.location.href;
+              readableInfo = `Open (same-origin URL: ${escapeHtml(href)})`;
+            } catch {
+              readableInfo = "Open (cross-origin URL hidden by browser)";
+            }
+          }
+
+          return `<li>Tab #${idx + 1} — <span class="badge">${readableInfo}</span></li>`;
+        })
+        .join("");
+    }
+
+    function escapeHtml(str) {
+      return str
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+    }
+
+    // Read ?q= if present in this page's URL
+    const initialQ = new URLSearchParams(window.location.search).get("q");
+    if (initialQ && initialQ.trim()) {
+      currentQueryEl.textContent = initialQ.trim();
+      history.push({ query: initialQ.trim(), time: new Date().toLocaleTimeString() });
+      renderHistory();
+    }
+
+    searchForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const q = searchInput.value.trim();
+      if (!q) return;
+
+      currentQueryEl.textContent = q;
+      history.push({ query: q, time: new Date().toLocaleTimeString() });
+
+      // Update URL query string without reloading the page
+      const url = new URL(window.location.href);
+      url.searchParams.set("q", q);
+      window.history.replaceState({}, "", url);
+
+      renderHistory();
+      searchInput.value = "";
+    });
+
+    openChildBtn.addEventListener("click", () => {
+      // Opens a new tab from this page; if you navigate it to another domain,
+      // cross-origin restrictions prevent reading its URL or search query.
+      const win = window.open("about:blank", "_blank");
+      if (win) {
+        win.document.write(`
+          <!DOCTYPE html>
+          <html>
+            <head><title>Opened Child Tab</title></head>
+            <body style="font-family: system-ui, sans-serif; padding: 24px;">
+              <h2>Child Tab Opened by Parent Page</h2>
+              <p>This tab was opened via <code>window.open()</code>.</p>
+            </body>
+          </html>
+        `);
+        win.document.close();
+        childTabs.push({ win });
+        renderChildTabs();
+      }
+    });
+
+    document.addEventListener("visibilitychange", updateVisibility);
+    setInterval(renderChildTabs, 1000);
+
+    updateVisibility();
+    renderChildTabs();
+  </script>
+</body>
+</html>

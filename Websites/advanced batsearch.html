@@ -1,0 +1,1233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BATCOMPUTER v2.4 // Tactical Search Terminal</title>
+  <style>
+    :root {
+      --bg-0: #050609;
+      --bg-1: #0b0e14;
+      --panel: rgba(13, 17, 25, 0.88);
+      --panel-solid: #0f141e;
+      --border: #232c3d;
+      --border-hi: #384661;
+      --accent: #f5c518;
+      --accent-dim: rgba(245, 197, 24, 0.14);
+      --accent-glow: rgba(245, 197, 24, 0.42);
+      --cyan: #38bdf8;
+      --danger: #ef4444;
+      --text: #e8eef7;
+      --muted: #8a97ab;
+      --mono: "Cascadia Code", "JetBrains Mono", "Fira Code", Consolas, monospace;
+      --sans: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      min-height: 100%;
+      background: var(--bg-0);
+      color: var(--text);
+      font-family: var(--sans);
+      overflow-x: hidden;
+    }
+
+    #bgCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    .scanlines {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(255, 255, 255, 0.015) 0px,
+        rgba(255, 255, 255, 0.015) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+    }
+
+    .shell {
+      position: relative;
+      z-index: 2;
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 20px 18px 40px;
+      display: grid;
+      gap: 16px;
+    }
+
+    /* Top Telemetry Bar */
+    .telemetry {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 16px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      backdrop-filter: blur(8px);
+    }
+
+    .telemetry-group {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .pulse-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 10px var(--accent);
+      margin-right: 6px;
+      animation: pulse 1.8s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+
+    .sound-btn {
+      background: #0a0d13;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .sound-btn.on {
+      color: var(--accent);
+      border-color: var(--accent);
+      background: var(--accent-dim);
+    }
+
+    /* HUD Frame */
+    .hud-panel {
+      position: relative;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px;
+      backdrop-filter: blur(10px);
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+    }
+
+    .hud-panel::before,
+    .hud-panel::after {
+      content: "";
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      border-color: var(--accent);
+      pointer-events: none;
+    }
+
+    .hud-panel::before {
+      top: -1px;
+      left: -1px;
+      border-top: 2px solid var(--accent);
+      border-left: 2px solid var(--accent);
+      border-top-left-radius: 14px;
+    }
+
+    .hud-panel::after {
+      bottom: -1px;
+      right: -1px;
+      border-bottom: 2px solid var(--accent);
+      border-right: 2px solid var(--accent);
+      border-bottom-right-radius: 14px;
+    }
+
+    /* Header / Crest */
+    .hero {
+      text-align: center;
+      margin-bottom: 22px;
+    }
+
+    .bat-emblem {
+      width: 158px;
+      height: auto;
+      fill: var(--accent);
+      filter: drop-shadow(0 0 16px var(--accent-glow));
+      margin-bottom: 8px;
+      transition: transform 0.25s ease;
+    }
+
+    .bat-emblem:hover {
+      transform: scale(1.04);
+    }
+
+    .hero h1 {
+      font-family: var(--mono);
+      font-size: 1.55rem;
+      letter-spacing: 0.28em;
+      text-transform: uppercase;
+      color: var(--text);
+    }
+
+    .hero .tagline {
+      margin-top: 6px;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      letter-spacing: 0.14em;
+      color: var(--muted);
+    }
+
+    /* Modes */
+    .modes {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .mode-btn {
+      background: #090c12;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-family: var(--mono);
+      font-size: 0.76rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+
+    .mode-btn:hover {
+      border-color: var(--accent);
+      color: var(--text);
+    }
+
+    .mode-btn.active {
+      background: var(--accent);
+      color: #050609;
+      border-color: var(--accent);
+      font-weight: 800;
+      box-shadow: 0 0 16px var(--accent-glow);
+    }
+
+    /* Search Bar */
+    .search-form {
+      display: flex;
+      gap: 10px;
+      align-items: stretch;
+    }
+
+    .input-wrap {
+      position: relative;
+      flex: 1;
+      display: flex;
+      align-items: center;
+    }
+
+    .prompt-prefix {
+      position: absolute;
+      left: 14px;
+      font-family: var(--mono);
+      font-weight: 700;
+      color: var(--accent);
+      pointer-events: none;
+      user-select: none;
+    }
+
+    .search-input {
+      width: 100%;
+      padding: 15px 16px 15px 38px;
+      border-radius: 10px;
+      border: 1px solid var(--border-hi);
+      background: #070a10;
+      color: var(--text);
+      font-size: 1rem;
+      font-family: var(--mono);
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .search-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(245, 197, 24, 0.18);
+    }
+
+    .bang-badge {
+      position: absolute;
+      right: 12px;
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--accent-dim);
+      color: var(--accent);
+      border: 1px solid rgba(245, 197, 24, 0.35);
+      display: none;
+    }
+
+    .bang-badge.visible {
+      display: inline-block;
+    }
+
+    .search-btn {
+      padding: 0 24px;
+      border-radius: 10px;
+      border: none;
+      background: var(--accent);
+      color: #050609;
+      font-family: var(--mono);
+      font-weight: 800;
+      font-size: 0.88rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: transform 0.12s, box-shadow 0.2s;
+    }
+
+    .search-btn:hover {
+      box-shadow: 0 0 18px var(--accent-glow);
+      transform: translateY(-1px);
+    }
+
+    /* Operators & Options */
+    .operators {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+      margin-top: 12px;
+    }
+
+    .op-label {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-right: 4px;
+      text-transform: uppercase;
+    }
+
+    .op-chip {
+      background: #0a0e16;
+      border: 1px solid var(--border);
+      color: #b7c4d8;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .op-chip:hover {
+      border-color: var(--cyan);
+      color: var(--cyan);
+    }
+
+    .options-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+
+    .options-bar label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+
+    .hotkey-hint kbd {
+      background: #090d14;
+      border: 1px solid var(--border-hi);
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      color: var(--text);
+    }
+
+    /* Lower Dashboard Grid */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1.35fr 0.65fr;
+      gap: 16px;
+    }
+
+    @media (max-width: 860px) {
+      .grid-2 {
+        grid-template-columns: 1fr;
+      }
+      .search-form {
+        flex-direction: column;
+      }
+      .search-btn {
+        padding: 13px 20px;
+      }
+    }
+
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .section-title {
+      font-family: var(--mono);
+      font-size: 0.84rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+
+    .head-actions {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .mini-input {
+      background: #070a10;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      outline: none;
+    }
+
+    .mini-input:focus {
+      border-color: var(--accent);
+    }
+
+    .mini-btn {
+      background: #090c12;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .mini-btn:hover {
+      border-color: var(--accent);
+      color: var(--text);
+    }
+
+    .mini-btn.danger:hover {
+      border-color: var(--danger);
+      color: var(--danger);
+    }
+
+    /* Logs */
+    .log-list {
+      list-style: none;
+      display: grid;
+      gap: 8px;
+      max-height: 290px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .log-item {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+      align-items: center;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #0b1019;
+      border: 1px solid #1b2333;
+      transition: border-color 0.15s;
+    }
+
+    .log-item:hover {
+      border-color: var(--border-hi);
+    }
+
+    .log-main {
+      min-width: 0;
+    }
+
+    .log-link {
+      display: block;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.9rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .log-link:hover {
+      color: var(--accent);
+    }
+
+    .log-meta {
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .log-btns {
+      display: flex;
+      gap: 5px;
+    }
+
+    /* Bookmarks & Stats */
+    .bookmark-list {
+      list-style: none;
+      display: grid;
+      gap: 8px;
+      margin-bottom: 14px;
+      max-height: 185px;
+      overflow-y: auto;
+    }
+
+    .bookmark-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      background: #0b1019;
+      border: 1px solid #1b2333;
+      border-radius: 8px;
+      font-size: 0.85rem;
+    }
+
+    .bookmark-item a {
+      color: var(--text);
+      text-decoration: none;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .bookmark-item a:hover {
+      color: var(--accent);
+    }
+
+    .add-bm-form {
+      display: grid;
+      gap: 7px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .stat-box {
+      background: #090d14;
+      border: 1px solid #1b2333;
+      border-radius: 8px;
+      padding: 10px;
+      text-align: center;
+    }
+
+    .stat-val {
+      font-family: var(--mono);
+      font-size: 1.25rem;
+      font-weight: 800;
+      color: var(--accent);
+    }
+
+    .stat-lbl {
+      font-family: var(--mono);
+      font-size: 0.66rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .bang-ref {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: 6px;
+      margin-top: 12px;
+      font-family: var(--mono);
+      font-size: 0.72rem;
+    }
+
+    .bang-pill {
+      background: #090d14;
+      border: 1px solid #1b2333;
+      border-radius: 6px;
+      padding: 5px 8px;
+      color: var(--muted);
+    }
+
+    .bang-pill strong {
+      color: var(--accent);
+    }
+
+    .empty-msg {
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      padding: 8px 0;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 10;
+      background: var(--panel-solid);
+      border: 1px solid var(--accent);
+      color: var(--text);
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: all 0.2s ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <canvas id="bgCanvas"></canvas>
+  <div class="scanlines"></div>
+
+  <div class="shell">
+    <!-- Top Telemetry -->
+    <header class="telemetry">
+      <div class="telemetry-group">
+        <span><span class="pulse-dot"></span>BATCOMPUTER v2.4 // ONLINE</span>
+        <span id="sessionTimer">UPTIME 00:00:00</span>
+      </div>
+      <div class="telemetry-group">
+        <span id="clock">--:--:--</span>
+        <button type="button" id="soundToggle" class="sound-btn on">SFX: ON</button>
+      </div>
+    </header>
+
+    <!-- Primary Search Terminal -->
+    <main class="hud-panel">
+      <div class="hero">
+        <svg class="bat-emblem" viewBox="0 0 200 76" aria-hidden="true">
+          <path d="M100 10 L108 24 L118 14 C122 30 144 36 196 14 C182 32 174 44 176 58 C154 46 138 48 124 62 C116 52 108 54 100 70 C92 54 84 52 76 62 C62 48 46 46 24 58 C26 44 18 32 4 14 C56 36 78 30 82 14 L92 24 Z"/>
+        </svg>
+        <h1>Batcomputer</h1>
+        <p class="tagline">Tactical Direct-Query Terminal &amp; Mission Log</p>
+      </div>
+
+      <div class="modes" id="modeBar">
+        <button type="button" class="mode-btn active" data-mode="all">All</button>
+        <button type="button" class="mode-btn" data-mode="images">Images</button>
+        <button type="button" class="mode-btn" data-mode="videos">Videos</button>
+        <button type="button" class="mode-btn" data-mode="news">News</button>
+        <button type="button" class="mode-btn" data-mode="web">Classic Web</button>
+        <button type="button" class="mode-btn" data-mode="maps">Maps</button>
+      </div>
+
+      <form class="search-form" id="searchForm">
+        <div class="input-wrap">
+          <span class="prompt-prefix">&gt;_</span>
+          <input
+            type="text"
+            id="searchInput"
+            class="search-input"
+            placeholder="Type query or shortcut (!yt, !w, !gh, !r, !maps)..."
+            autocomplete="off"
+            autofocus
+          />
+          <span id="bangBadge" class="bang-badge">TARGET</span>
+        </div>
+        <button type="submit" class="search-btn">Execute</button>
+      </form>
+
+      <div class="operators" id="operatorBar">
+        <span class="op-label">Operators:</span>
+        <button type="button" class="op-chip" data-insert='""'>Exact ""</button>
+        <button type="button" class="op-chip" data-insert="site:">site:</button>
+        <button type="button" class="op-chip" data-insert="filetype:pdf ">PDF</button>
+        <button type="button" class="op-chip" data-insert="intitle:">intitle:</button>
+        <button type="button" class="op-chip" data-insert="-">Exclude -</button>
+      </div>
+
+      <div class="options-bar">
+        <div style="display:flex; gap:16px; flex-wrap:wrap;">
+          <label><input type="checkbox" id="newTabToggle" checked /> Open in new tab</label>
+          <label><input type="checkbox" id="saveLogsToggle" checked /> Log queries locally</label>
+        </div>
+        <div class="hotkey-hint">
+          Focus: <kbd>/</kbd> or <kbd>Ctrl+K</kbd> &nbsp;|&nbsp; Clear: <kbd>Esc</kbd>
+        </div>
+      </div>
+
+      <div class="bang-ref">
+        <div class="bang-pill"><strong>!w</strong> Wikipedia</div>
+        <div class="bang-pill"><strong>!yt</strong> YouTube</div>
+        <div class="bang-pill"><strong>!gh</strong> GitHub</div>
+        <div class="bang-pill"><strong>!r</strong> Reddit</div>
+        <div class="bang-pill"><strong>!maps</strong> Google Maps</div>
+        <div class="bang-pill"><strong>!img</strong> Images</div>
+      </div>
+    </main>
+
+    <!-- Lower Dashboard -->
+    <div class="grid-2">
+      <!-- Logs Panel -->
+      <section class="hud-panel">
+        <div class="section-head">
+          <h2 class="section-title">Query Logs</h2>
+          <div class="head-actions">
+            <input type="text" id="logFilter" class="mini-input" placeholder="Filter logs..." />
+            <button type="button" id="exportBtn" class="mini-btn">Export JSON</button>
+            <button type="button" id="clearLogsBtn" class="mini-btn danger">Purge</button>
+          </div>
+        </div>
+        <ul class="log-list" id="logList">
+          <li class="empty-msg">No mission logs recorded.</li>
+        </ul>
+      </section>
+
+      <!-- Stats & Bookmarks Panel -->
+      <section class="hud-panel">
+        <div class="section-head">
+          <h2 class="section-title">Terminal Stats</h2>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-box">
+            <div class="stat-val" id="totalSearches">0</div>
+            <div class="stat-lbl">Total Queries</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-val" id="sessionSearches">0</div>
+            <div class="stat-lbl">This Session</div>
+          </div>
+        </div>
+
+        <div class="section-head" style="margin-top:8px;">
+          <h2 class="section-title">Pinned Intel</h2>
+        </div>
+        <ul class="bookmark-list" id="bookmarkList"></ul>
+
+        <form class="add-bm-form" id="addBookmarkForm">
+          <input type="text" id="bmTitle" class="mini-input" placeholder="Bookmark label..." required />
+          <input type="url" id="bmUrl" class="mini-input" placeholder="https://example.com" required />
+          <button type="submit" class="mini-btn" style="color:var(--accent); border-color:var(--accent);">+ Pin Link</button>
+        </form>
+      </section>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    // Storage Keys
+    const KEYS = {
+      logs: "batcomputer_v2_logs",
+      bookmarks: "batcomputer_v2_bookmarks",
+      sound: "batcomputer_v2_sound"
+    };
+
+    const DEFAULT_BOOKMARKS = [
+      { id: 1, title: "Wikipedia", url: "https://en.wikipedia.org" },
+      { id: 2, title: "GitHub", url: "https://github.com" },
+      { id: 3, title: "YouTube", url: "https://www.youtube.com" }
+    ];
+
+    const BANGS = {
+      "!w": {
+        label: "WIKIPEDIA",
+        build: (q) => `https://en.wikipedia.org/wiki/Special:Search?search=${encodeURIComponent(q)}`
+      },
+      "!yt": {
+        label: "YOUTUBE",
+        build: (q) => `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`
+      },
+      "!gh": {
+        label: "GITHUB",
+        build: (q) => `https://github.com/search?q=${encodeURIComponent(q)}`
+      },
+      "!r": {
+        label: "REDDIT",
+        build: (q) => `https://www.reddit.com/search/?q=${encodeURIComponent(q)}`
+      },
+      "!maps": {
+        label: "GOOGLE MAPS",
+        build: (q) => `https://www.google.com/maps/search/${encodeURIComponent(q)}`
+      },
+      "!img": {
+        label: "GOOGLE IMAGES",
+        build: (q) => `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(q)}`
+      },
+      "!vid": {
+        label: "GOOGLE VIDEOS",
+        build: (q) => `https://www.google.com/search?tbm=vid&q=${encodeURIComponent(q)}`
+      },
+      "!news": {
+        label: "GOOGLE NEWS",
+        build: (q) => `https://www.google.com/search?tbm=nws&q=${encodeURIComponent(q)}`
+      }
+    };
+
+    // State
+    let currentMode = "all";
+    let sessionCount = 0;
+    let startTime = Date.now();
+    let soundEnabled = localStorage.getItem(KEYS.sound) !== "off";
+    let logs = safeParse(localStorage.getItem(KEYS.logs), []);
+    let bookmarks = safeParse(localStorage.getItem(KEYS.bookmarks), DEFAULT_BOOKMARKS);
+
+    // Elements
+    const clockEl = document.getElementById("clock");
+    const sessionTimerEl = document.getElementById("sessionTimer");
+    const soundToggleBtn = document.getElementById("soundToggle");
+    const modeBar = document.getElementById("modeBar");
+    const searchForm = document.getElementById("searchForm");
+    const searchInput = document.getElementById("searchInput");
+    const bangBadge = document.getElementById("bangBadge");
+    const operatorBar = document.getElementById("operatorBar");
+    const newTabToggle = document.getElementById("newTabToggle");
+    const saveLogsToggle = document.getElementById("saveLogsToggle");
+    const logFilter = document.getElementById("logFilter");
+    const logList = document.getElementById("logList");
+    const exportBtn = document.getElementById("exportBtn");
+    const clearLogsBtn = document.getElementById("clearLogsBtn");
+    const totalSearchesEl = document.getElementById("totalSearches");
+    const sessionSearchesEl = document.getElementById("sessionSearches");
+    const bookmarkList = document.getElementById("bookmarkList");
+    const addBookmarkForm = document.getElementById("addBookmarkForm");
+    const bmTitle = document.getElementById("bmTitle");
+    const bmUrl = document.getElementById("bmUrl");
+    const toastEl = document.getElementById("toast");
+
+    // Utilities
+    function safeParse(str, fallback) {
+      try {
+        return str ? JSON.parse(str) : fallback;
+      } catch {
+        return fallback;
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2100);
+    }
+
+    // Subtle Web Audio API SFX
+    let audioCtx = null;
+    function beep(freq = 640, duration = 0.045, type = "triangle", volume = 0.03) {
+      if (!soundEnabled) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.value = freq;
+        gain.gain.value = volume;
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch {
+        // Ignore if audio is blocked
+      }
+    }
+
+    // Clocks
+    function updateClocks() {
+      clockEl.textContent = new Date().toLocaleTimeString();
+      const elapsed = Math.floor((Date.now() - startTime) / 1000);
+      const hh = String(Math.floor(elapsed / 3600)).padStart(2, "0");
+      const mm = String(Math.floor((elapsed % 3600) / 60)).padStart(2, "0");
+      const ss = String(elapsed % 60).padStart(2, "0");
+      sessionTimerEl.textContent = `UPTIME ${hh}:${mm}:${ss}`;
+    }
+
+    // Search URL Builder
+    function resolveTarget(rawQuery) {
+      const trimmed = rawQuery.trim();
+      const firstSpace = trimmed.indexOf(" ");
+      const maybeBang = (firstSpace === -1 ? trimmed : trimmed.slice(0, firstSpace)).toLowerCase();
+
+      if (BANGS[maybeBang]) {
+        const rest = firstSpace === -1 ? "" : trimmed.slice(firstSpace + 1).trim();
+        return {
+          engine: BANGS[maybeBang].label,
+          displayQuery: rest || maybeBang,
+          url: BANGS[maybeBang].build(rest || "")
+        };
+      }
+
+      if (currentMode === "maps") {
+        return {
+          engine: "GOOGLE MAPS",
+          displayQuery: trimmed,
+          url: `https://www.google.com/maps/search/${encodeURIComponent(trimmed)}`
+        };
+      }
+
+      const url = new URL("https://www.google.com/search");
+      url.searchParams.set("q", trimmed);
+      if (currentMode === "images") url.searchParams.set("tbm", "isch");
+      if (currentMode === "videos") url.searchParams.set("tbm", "vid");
+      if (currentMode === "news") url.searchParams.set("tbm", "nws");
+      if (currentMode === "web") url.searchParams.set("udm", "14");
+
+      return {
+        engine: `GOOGLE ${currentMode.toUpperCase()}`,
+        displayQuery: trimmed,
+        url: url.toString()
+      };
+    }
+
+    function updateBangBadge() {
+      const val = searchInput.value.trimStart();
+      const token = val.split(/\s+/)[0].toLowerCase();
+      if (BANGS[token]) {
+        bangBadge.textContent = BANGS[token].label;
+        bangBadge.classList.add("visible");
+      } else {
+        bangBadge.classList.remove("visible");
+      }
+    }
+
+    // Render Logs
+    function renderLogs() {
+      totalSearchesEl.textContent = String(logs.length);
+      sessionSearchesEl.textContent = String(sessionCount);
+
+      const filterText = logFilter.value.trim().toLowerCase();
+      const filtered = logs.filter(
+        (item) =>
+          item.query.toLowerCase().includes(filterText) ||
+          item.engine.toLowerCase().includes(filterText)
+      );
+
+      if (filtered.length === 0) {
+        logList.innerHTML = `<li class="empty-msg">${logs.length === 0 ? "No mission logs recorded." : "No logs match filter."}</li>`;
+        return;
+      }
+
+      logList.innerHTML = filtered
+        .slice(0, 30)
+        .map(
+          (item) => `
+          <li class="log-item">
+            <div class="log-main">
+              <a class="log-link" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.query)}</a>
+              <div class="log-meta">${escapeHtml(item.engine)} • ${escapeHtml(item.time)}</div>
+            </div>
+            <div class="log-btns">
+              <button type="button" class="mini-btn" data-copy="${escapeHtml(item.url)}">Copy</button>
+              <button type="button" class="mini-btn danger" data-del="${item.id}">×</button>
+            </div>
+          </li>`
+        )
+        .join("");
+    }
+
+    // Render Bookmarks
+    function renderBookmarks() {
+      if (bookmarks.length === 0) {
+        bookmarkList.innerHTML = '<li class="empty-msg">No pinned links.</li>';
+        return;
+      }
+
+      bookmarkList.innerHTML = bookmarks
+        .map(
+          (bm) => `
+          <li class="bookmark-item">
+            <a href="${escapeHtml(bm.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(bm.title)}</a>
+            <button type="button" class="mini-btn danger" data-del-bm="${bm.id}">×</button>
+          </li>`
+        )
+        .join("");
+    }
+
+    // Events
+    soundToggleBtn.addEventListener("click", () => {
+      soundEnabled = !soundEnabled;
+      localStorage.setItem(KEYS.sound, soundEnabled ? "on" : "off");
+      soundToggleBtn.textContent = soundEnabled ? "SFX: ON" : "SFX: OFF";
+      soundToggleBtn.classList.toggle("on", soundEnabled);
+      if (soundEnabled) beep(780, 0.05);
+    });
+
+    modeBar.addEventListener("click", (e) => {
+      const btn = e.target.closest(".mode-btn");
+      if (!btn) return;
+      document.querySelectorAll(".mode-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      currentMode = btn.dataset.mode;
+      beep(520, 0.04);
+      searchInput.focus();
+    });
+
+    operatorBar.addEventListener("click", (e) => {
+      const chip = e.target.closest(".op-chip");
+      if (!chip) return;
+      const snippet = chip.dataset.insert;
+      const start = searchInput.selectionStart ?? searchInput.value.length;
+      const end = searchInput.selectionEnd ?? searchInput.value.length;
+      const before = searchInput.value.slice(0, start);
+      const after = searchInput.value.slice(end);
+      const spacer = before && !before.endsWith(" ") ? " " : "";
+      searchInput.value = before + spacer + snippet + after;
+      searchInput.focus();
+      const cursorPos = snippet === '""'
+        ? (before + spacer).length + 1
+        : (before + spacer + snippet).length;
+      searchInput.setSelectionRange(cursorPos, cursorPos);
+      beep(620, 0.03);
+    });
+
+    searchInput.addEventListener("input", updateBangBadge);
+
+    searchForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const raw = searchInput.value.trim();
+      if (!raw) return;
+
+      const target = resolveTarget(raw);
+      sessionCount++;
+      beep(880, 0.06, "square", 0.02);
+
+      if (saveLogsToggle.checked) {
+        logs.unshift({
+          id: Date.now() + Math.random(),
+          query: target.displayQuery,
+          engine: target.engine,
+          url: target.url,
+          time: new Date().toLocaleTimeString()
+        });
+        logs = logs.slice(0, 120);
+        localStorage.setItem(KEYS.logs, JSON.stringify(logs));
+      }
+
+      renderLogs();
+      showToast(`Launching ${target.engine}...`);
+
+      if (newTabToggle.checked) {
+        window.open(target.url, "_blank", "noopener,noreferrer");
+      } else {
+        window.location.href = target.url;
+      }
+
+      searchInput.value = "";
+      updateBangBadge();
+    });
+
+    logFilter.addEventListener("input", renderLogs);
+
+    logList.addEventListener("click", (e) => {
+      const copyBtn = e.target.closest("[data-copy]");
+      if (copyBtn) {
+        navigator.clipboard?.writeText(copyBtn.dataset.copy).then(() => {
+          showToast("URL copied to clipboard");
+          beep(700, 0.03);
+        });
+        return;
+      }
+      const delBtn = e.target.closest("[data-del]");
+      if (delBtn) {
+        const id = Number(delBtn.dataset.del);
+        logs = logs.filter((item) => item.id !== id);
+        localStorage.setItem(KEYS.logs, JSON.stringify(logs));
+        renderLogs();
+        beep(320, 0.04);
+      }
+    });
+
+    exportBtn.addEventListener("click", () => {
+      const blob = new Blob([JSON.stringify(logs, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "batcomputer-logs.json";
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("Logs exported as JSON");
+      beep(660, 0.04);
+    });
+
+    clearLogsBtn.addEventListener("click", () => {
+      if (logs.length === 0) return;
+      logs = [];
+      localStorage.removeItem(KEYS.logs);
+      renderLogs();
+      showToast("All logs purged");
+      beep(260, 0.06);
+    });
+
+    addBookmarkForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const title = bmTitle.value.trim();
+      const url = bmUrl.value.trim();
+      if (!title || !url) return;
+      bookmarks.push({ id: Date.now(), title, url });
+      localStorage.setItem(KEYS.bookmarks, JSON.stringify(bookmarks));
+      bmTitle.value = "";
+      bmUrl.value = "";
+      renderBookmarks();
+      showToast("Link pinned");
+      beep(740, 0.04);
+    });
+
+    bookmarkList.addEventListener("click", (e) => {
+      const delBtn = e.target.closest("[data-del-bm]");
+      if (!delBtn) return;
+      const id = Number(delBtn.dataset.delBm);
+      bookmarks = bookmarks.filter((b) => b.id !== id);
+      localStorage.setItem(KEYS.bookmarks, JSON.stringify(bookmarks));
+      renderBookmarks();
+      beep(300, 0.04);
+    });
+
+    // Global Keyboard Shortcuts
+    document.addEventListener("keydown", (e) => {
+      const tag = document.activeElement?.tagName;
+      if ((e.key === "/" && tag !== "INPUT" && tag !== "TEXTAREA") || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k")) {
+        e.preventDefault();
+        searchInput.focus();
+        searchInput.select();
+      } else if (e.key === "Escape" && document.activeElement === searchInput) {
+        searchInput.value = "";
+        updateBangBadge();
+      }
+    });
+
+    // Animated Radar/Grid Background Canvas
+    const canvas = document.getElementById("bgCanvas");
+    const ctx = canvas.getContext("2d");
+    let angle = 0;
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+
+    function drawBg() {
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      // Subtle tactical grid
+      ctx.strokeStyle = "rgba(56, 70, 97, 0.16)";
+      ctx.lineWidth = 1;
+      const step = 48;
+      ctx.beginPath();
+      for (let x = 0; x < w; x += step) {
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, h);
+      }
+      for (let y = 0; y < h; y += step) {
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+      }
+      ctx.stroke();
+
+      // Center radar sweep
+      const cx = w / 2;
+      const cy = h * 0.28;
+      const radius = Math.min(w, h) * 0.55;
+
+      ctx.strokeStyle = "rgba(245, 197, 24, 0.08)";
+      for (let r = 1; r <= 3; r++) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, (radius * r) / 3, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+      grad.addColorStop(0, "rgba(245, 197, 24, 0.08)");
+      grad.addColorStop(1, "rgba(245, 197, 24, 0)");
+
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, radius, angle, angle + 0.35);
+      ctx.closePath();
+      ctx.fill();
+
+      angle += 0.008;
+      requestAnimationFrame(drawBg);
+    }
+
+    // Init
+    soundToggleBtn.textContent = soundEnabled ? "SFX: ON" : "SFX: OFF";
+    soundToggleBtn.classList.toggle("on", soundEnabled);
+    resizeCanvas();
+    window.addEventListener("resize", resizeCanvas);
+    drawBg();
+    setInterval(updateClocks, 1000);
+    updateClocks();
+    renderLogs();
+    renderBookmarks();
+  </script>
+</body>
+</html>
